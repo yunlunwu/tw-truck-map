@@ -18,6 +18,14 @@ CORS in the dev environment is handled by the proxy in [vite.config.js](vite.con
 
 ## Development
 
+The map uses CARTO basemap tiles, which require a free API key (since 2026-09-25). Get one at https://carto.com/basemaps/apikey and put it in `.env.local`:
+
+```bash
+VITE_CARTO_KEY=your_key_here
+```
+
+For deployment, add the same `VITE_CARTO_KEY` variable in your hosting provider's environment settings (e.g. Vercel → Project → Settings → Environment Variables) and redeploy. The key is visible in the browser, so restrict it to your domains in the CARTO dashboard.
+
 ```bash
 npm install
 npm run dev      # http://localhost:5173

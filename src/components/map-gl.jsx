@@ -59,9 +59,11 @@ function TruckPopupContent({ truck, dark }) {
   );
 }
 
-// CartoDB 底圖 — 深淺兩套,街道清晰、標籤中文(OSM 資料),免 key
-const LIGHT_TILE = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const DARK_TILE  = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+// CartoDB 底圖 — 深淺兩套,街道清晰、標籤中文(OSM 資料)
+// 2026-09-25 起 raster 圖磚必須帶 key,由 VITE_CARTO_KEY 提供(見 README)
+const CARTO_KEY = import.meta.env.VITE_CARTO_KEY ?? '';
+const LIGHT_TILE = `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`;
+const DARK_TILE  = `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`;
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
 
 const TRUCK_COLORS = {
