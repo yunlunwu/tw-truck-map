@@ -206,11 +206,6 @@ export function FilterPopover({ dark, open, onClose, anchor = 'right', placement
     { id: 'scheduled', label: tr('排程 (台北)') },
   ];
   const typeIds = ['general', 'recycle', 'food'];
-  const toggleType = (ty) => {
-    const cur = new Set(filter.types || []);
-    if (cur.has(ty)) cur.delete(ty); else cur.add(ty);
-    setFilter({ ...filter, types: [...cur] });
-  };
   const reset = () => setFilter({ source: 'all', types: ['general', 'recycle', 'food'] });
 
   const posStyle = placement === 'above'
@@ -245,17 +240,20 @@ export function FilterPopover({ dark, open, onClose, anchor = 'right', placement
       <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 1, color: t.textMuted, textTransform: 'uppercase', marginBottom: 6 }}>
         {tr('廢棄物類型')}
       </div>
+      <div style={{ fontSize: 11, color: t.textMuted, lineHeight: 1.4, marginBottom: 8 }}>
+        {tr('官方資料未提供各車次的垃圾類型，類型篩選暫不可用')}
+      </div>
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 12 }}>
         {typeIds.map((ty) => {
           const T = d.wasteTypes[ty];
-          const active = (filter.types || []).includes(ty);
           return (
-            <button key={ty} onClick={() => toggleType(ty)} style={{
+            <button key={ty} disabled style={{
               padding: '5px 10px', borderRadius: 999,
-              background: active ? t.accentSoft : t.surface2,
-              color: active ? t.accentText : t.textMuted,
-              border: `1px solid ${active ? t.accent : t.border}`,
-              fontSize: 11.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+              background: t.surface2,
+              color: t.textMuted,
+              border: `1px solid ${t.border}`,
+              fontSize: 11.5, fontWeight: 600, cursor: 'not-allowed', fontFamily: 'inherit',
+              opacity: 0.6,
               display: 'inline-flex', alignItems: 'center', gap: 4,
             }}>
               <span>{T.icon}</span>{T.label}

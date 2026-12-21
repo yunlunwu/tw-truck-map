@@ -4,6 +4,7 @@ import { MapContainer, TileLayer, Marker, Circle, Popup, useMap } from 'react-le
 import 'leaflet/dist/leaflet.css';
 import { isTruckStale } from '../data/taipei.js';
 import { formatEta } from './shared.jsx';
+import { TruckWasteTypes } from './truck-waste-types.jsx';
 import { useLang } from '../i18n.jsx';
 
 const TYPE_LABEL = { general: '一般', recycle: '回收', food: '廚餘' };
@@ -21,7 +22,7 @@ function TruckPopupContent({ truck, dark }) {
     general: '#4B5563',
     recycle: '#0F7B5A',
     food: '#B85C2E',
-  }[primary];
+  }[primary] || '#6B7280';
   return (
     <div style={{
       fontFamily: "'Noto Sans TC', system-ui",
@@ -47,14 +48,16 @@ function TruckPopupContent({ truck, dark }) {
         <span style={{ marginLeft: 'auto', fontSize: 11, color: '#9CA3AF' }}>{truck.distance} km</span>
       </div>
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-        {truck.accepts.map(a => (
-          <span key={a} style={{
-            fontSize: 10.5, padding: '2px 7px', borderRadius: 999,
-            background: a === 'recycle' ? '#E8F3EE' : a === 'food' ? '#FBEEE4' : '#ECEAE4',
-            color: a === 'recycle' ? '#0F7B5A' : a === 'food' ? '#B85C2E' : '#4B5563',
-            fontWeight: 600,
-          }}>{TYPE_LABEL[a] ? tr(TYPE_LABEL[a]) : a}</span>
-        ))}
+        {truck.accepts?.length
+          ? truck.accepts.map(a => (
+            <span key={a} style={{
+              fontSize: 10.5, padding: '2px 7px', borderRadius: 999,
+              background: a === 'recycle' ? '#E8F3EE' : a === 'food' ? '#FBEEE4' : '#ECEAE4',
+              color: a === 'recycle' ? '#0F7B5A' : a === 'food' ? '#B85C2E' : '#4B5563',
+              fontWeight: 600,
+            }}>{TYPE_LABEL[a] ? tr(TYPE_LABEL[a]) : a}</span>
+          ))
+          : <TruckWasteTypes types={truck.accepts} dark={dark}/>}
       </div>
     </div>
   );
@@ -75,7 +78,7 @@ const TRUCK_COLORS = {
 
 function truckDivIcon({ truck, dark, selected, tr = (s) => s }) {
   const primary = truck.accepts[0];
-  const color = TRUCK_COLORS[primary](dark);
+  const color = (TRUCK_COLORS[primary] || TRUCK_COLORS.general)(dark);
   const stale = isTruckStale(truck);
   const { value, mode } = formatEta(truck.eta, {
                     baseMs: truck.etaBaseMs,

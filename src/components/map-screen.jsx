@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTaipeiData } from '../data/DataContext.jsx';
 import { applyTruckFilter, isTruckStale, trucksNearCenter } from '../data/taipei.js';
-import { theme, WasteChip, Icon, formatEta, FilterPopover, isTruckFilterActive, Tooltip, TruckListSkeleton } from './shared.jsx';
+import { theme, Icon, formatEta, FilterPopover, isTruckFilterActive, Tooltip, TruckListSkeleton } from './shared.jsx';
+import { TruckWasteTypes } from './truck-waste-types.jsx';
 import { MapGL } from './map-gl.jsx';
 import { useLang } from '../i18n.jsx';
 
@@ -224,7 +225,7 @@ function BottomSheet({ dark, trucks, selectedTruck, setSelectedTruck, density })
                   {truck.currentStop}
                 </div>
                 <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  {truck.accepts.map(a => <WasteChip key={a} type={a} dark={dark}/>)}
+                  <TruckWasteTypes types={truck.accepts} dark={dark}/>
                   <span style={{
                     fontSize: 11, color: t.textDim, fontWeight: 500,
                     display: 'inline-flex', alignItems: 'center', gap: 3,

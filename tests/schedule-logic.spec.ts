@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { parseNtpcTime, projectTrip } from '../src/data/taipei.js';
+import { applyTruckFilter, parseNtpcTime, projectTrip } from '../src/data/taipei.js';
 import { taipeiWeekdayIdx } from '../src/data/staticData.js';
 
 // Pure data-layer tests (no page). They must pass whatever timezone the test
@@ -40,6 +40,18 @@ test.describe('taipeiWeekdayIdx', () => {
     expect(taipeiWeekdayIdx(new Date('2026-12-20T17:00:00Z'))).toBe(0);
     // 2026-12-20 15:00Z = Sun 23:00 in Taipei, but already Mon 02:00 in Sydney
     expect(taipeiWeekdayIdx(new Date('2026-12-20T15:00:00Z'))).toBe(6);
+  });
+});
+
+test.describe('applyTruckFilter', () => {
+  test('keeps runs with unknown waste types visible instead of implying they do not match', () => {
+    const trucks = [
+      { id: 'unknown', realtime: true, accepts: [] },
+      { id: 'general', realtime: true, accepts: ['general'] },
+    ];
+
+    expect(applyTruckFilter(trucks, { source: 'all', types: ['recycle'] }).map((truck) => truck.id))
+      .toEqual(['unknown']);
   });
 });
 
