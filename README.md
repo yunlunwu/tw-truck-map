@@ -1,6 +1,6 @@
 # Taipei Rubbish Truck Map (tw-truck-map)
 
-A dual-city rubbish truck map combining public data from **New Taipei City** (live GPS) and **Taipei City** (schedules). Users can see nearby trucks running in real time, estimated arrival times, collection types, and the next truck near their saved places.
+A dual-city rubbish truck map combining public data from **New Taipei City** (live GPS) and **Taipei City** (schedules). Users can see nearby trucks, distinguish live GPS from scheduled runs, and check when each city's data was last updated.
 
 Desktop and mobile have independent layouts (it automatically switches to the desktop dashboard at 1200px and above).
 
@@ -14,7 +14,7 @@ Desktop and mobile have independent layouts (it automatically switches to the de
 | Taipei | `data.taipei` | Route schedules (per-stop arrival/departure times), no live GPS | Not allowed |
 | Address lookup | `nominatim.openstreetmap.org` | Reverse + forward geocoding | User-Agent restricted |
 
-CORS in the dev environment is handled by the proxy in [vite.config.js](vite.config.js) (`/api/ntpc`, `/api/taipei`, `/api/geocode`). **A production deployment needs its own backend with the same rewrite rules**, otherwise the browser will block requests due to CORS.
+CORS in development is handled by the proxy in [vite.config.js](vite.config.js) (`/api/ntpc`, `/api/taipei`, `/api/geocode`). The [Vercel rewrites](vercel.json) provide same-origin production routes for these APIs; deployments on other hosts need an equivalent proxy. The Nominatim rewrite is currently transparent: it does not enforce the one-request-per-second policy or set an app-specific identifying `User-Agent`, so production geocoding should move to a server-side handler before usage grows.
 
 ## Development
 
@@ -54,7 +54,7 @@ Tests never hit the live New Taipei / Taipei / Nominatim APIs — [`tests/mocks.
 
 - **Map** — Leaflet + CartoDB base tiles (Voyager / Dark_All dual themes), auto-fits bounds to frame the user's location together with the nearest 20 trucks.
 - **Nearby trucks list** — sorted by distance; tap any truck → the map focuses and zooms in on it (zoom 17).
-- **Filter (FilterPopover)** — "All / Live New Taipei / Scheduled Taipei" + waste-type toggles; shared by desktop and mobile.
+- **Filter (FilterPopover)** — "All / Live New Taipei / Scheduled Taipei"; per-run waste type is not present in the official data, so those filters are visibly unavailable rather than guessing.
 - **Address search** — fuzzy match over deduplicated names from the 4000+ stops (including district/village); on selection the map recenters on that address and re-sorts trucks.
 - **Saved places** — persisted in localStorage, shows the next truck nearest to each place.
 - **Tooltip** — a hover tooltip portalled to `document.body`, ideal for showing full text inside `overflow:hidden` containers.
@@ -73,6 +73,7 @@ src/
 │   ├── desktop-dashboard.jsx   Desktop dashboard (map + nearby list + saved + guide + weekly calendar)
 │   ├── map-screen.jsx          Mobile map page (full-bleed map + bottom BottomSheet)
 │   ├── map-gl.jsx              Leaflet wrapper, truckDivIcon / FitBoundsOnChange / zoom control
+│   ├── truck-waste-types.jsx   Shared rendering for known or unavailable per-run waste types
 │   ├── ios-frame.jsx           iOS frame shell for the mobile layout
 │   ├── other-screens.jsx       Mobile tabs (Times / Search / Saved / Guide)
 │   ├── shared.jsx              Shared UI (theme, Icon, WasteChip, FilterPopover, Tooltip, TabBar)
@@ -90,7 +91,7 @@ src/
 2. Fetches NTPC live trucks + Taipei schedules in parallel, merges them, and sorts by distance.
 3. NTPC stops (3.4MB) are lazy-loaded only the first time search is opened, then merged into the existing cache.
 4. `focusedLocation` (tapping a saved place / search dropdown / a truck) makes the map re-fit bounds or `setView` to a given zoom.
-5. `truckFilter` (`{ source, types }`) is applied on both the list and map sides via `applyTruckFilter()`.
+5. `truckFilter` (`{ source, types }`) is applied on both the list and map sides via `applyTruckFilter()`; unknown waste types stay visible and the UI explains that type filtering is unavailable.
 
 ### Tooltip component
 
@@ -112,7 +113,7 @@ Characteristics:
 
 ## Known limitations
 
-- `inferAccepts()` currently returns `['general', 'food']` for every truck — so the "waste type" filter mainly differs by how many are checked/unchecked. Finer distinctions would need to be derived from the API separately (e.g. number plate or route name).
-- A production deployment without a backend proxy will be blocked by CORS; currently only usable in the dev environment.
+- Neither city's truck data identifies the waste type for each run. The app marks this as unknown and disables per-run waste-type filtering until a reliable source is available.
+- The Vercel rewrites avoid browser CORS errors, but Nominatim production requests still need app-identifying headers and policy-compliant rate limiting.
 - Nominatim has a [usage policy](https://operations.osmfoundation.org/policies/nominatim/) (1 req/sec + required User-Agent); rate-limit yourself when searching frequently.
 ```

@@ -1,8 +1,9 @@
 // 雙城公開資料整合
 //   - 新北市 (data.ntpc.gov.tw): 即時垃圾車 GPS + 路線站點
 //   - 台北市 (data.taipei): 僅有排程路線(每站抵達/離開時間),沒公開即時 GPS
+//   - 兩市 API 都沒有每車次的垃圾類型; accepts 為空代表未知,不是不收任何類型。
 //
-// 兩家都不回 CORS,dev 全走 vite proxy。正式環境要自建同樣 rewrite 的後端。
+// 兩家都不回 CORS;開發使用 Vite proxy,正式環境使用 vercel.json rewrites。
 
 import {
   DEFAULT_LOCATION, WASTE_TYPES, WEEKLY,
@@ -98,10 +99,6 @@ function deriveStatus(timeStr) {
   return 'scheduled';
 }
 
-function inferAccepts() {
-  return ['general', 'food'];
-}
-
 // HHMM "1630" → minutes-since-midnight 990
 function hhmmToMinutes(hhmm) {
   const s = String(hhmm).padStart(4, '0');
@@ -125,7 +122,7 @@ async function fetchNtpcTrucks() {
       id: `NT-${r.lineid}-${r.car}`,
       route: `${r.cityname} ${r.lineid}`,
       currentStop: r.location,
-      accepts: inferAccepts(),
+      accepts: [],
       latlng: { lat: parseFloat(r.latitude), lng: parseFloat(r.longitude) },
       status: deriveStatus(r.time),
       car: r.car,
@@ -267,7 +264,7 @@ export function projectTrip(trip, center, ctx = taipeiNowContext()) {
     id: trip.id,
     route: trip.route,
     currentStop: best.name,
-    accepts: inferAccepts(),
+    accepts: [],
     latlng: best.latlng,
     status: atStop ? 'at_stop' : 'scheduled',
     atStop,
@@ -326,22 +323,53 @@ function mergeNtpcStopsIntoCache(ntpcStops) {
 // ── public API ────────────────────────────────────────────
 // 初次載入:NTPC trucks + Taipei routes (平行)。NTPC stops 拖到搜尋時才抓。
 async function fetchRawTaipeiData() {
-  // Taipei 排程失敗不應炸掉整個 app (例如該 API 偶爾掛),fall back 只拿 NTPC
-  const [ntpcTrucks, taipeiRoutes] = await Promise.all([
-    fetchNtpcTrucks(),
-    fetchTaipeiCityRoutes().catch((err) => {
-      console.warn('Taipei API failed:', err);
-      return [];
-    }),
+  const cached = readRawCache();
+  const [ntpcResult, taipeiResult] = await Promise.all([
+    fetchNtpcTrucks().then((rows) => ({ rows, updatedAt: Date.now() })),
+    fetchTaipeiCityRoutes()
+      .then((rows) => ({ rows, updatedAt: Date.now() }))
+      .catch((err) => {
+        console.warn('Taipei API failed:', err);
+        return {
+          trips: cached?.data?.taipeiTrips || [],
+          stops: cached?.data?.taipeiStops || [],
+          updatedAt: cached?.data?.sourceUpdatedAt?.taipei ?? cached?.ts ?? null,
+        };
+      }),
   ]);
-  const { stops: taipeiStops, trips: taipeiTrips } = buildTaipeiTrips(taipeiRoutes);
-  return { ntpcTrucks, taipeiTrips, taipeiStops, ntpcStops: null };
+  const { stops: taipeiStops, trips: taipeiTrips } = taipeiResult.rows
+    ? buildTaipeiTrips(taipeiResult.rows)
+    : { stops: taipeiResult.stops, trips: taipeiResult.trips };
+  return {
+    ntpcTrucks: ntpcResult.rows,
+    taipeiTrips,
+    taipeiStops,
+    ntpcStops: null,
+    sourceUpdatedAt: {
+      ntpc: ntpcResult.updatedAt,
+      taipei: taipeiResult.updatedAt,
+    },
+  };
 }
 
 // 「下一班」hero:先看這個半徑內、今天還會來的車,依「最快到」排序;半徑內都沒有才退回最近的。
 const HERO_RADIUS_KM = 0.5;
 
-function processRaw(raw, userLocation) {
+function formatDataTimestamp(timestamp) {
+  if (!Number.isFinite(timestamp)) return '—';
+  return new Date(timestamp).toLocaleString('zh-TW', {
+    hour12: false,
+    timeZone: 'Asia/Taipei',
+  });
+}
+
+function processRaw(raw, userLocation, fetchedAt = Date.now()) {
+  const sourceUpdatedAt = raw.sourceUpdatedAt
+    ? {
+        ntpc: raw.sourceUpdatedAt.ntpc,
+        taipei: raw.sourceUpdatedAt.taipei,
+      }
+    : { ntpc: fetchedAt, taipei: fetchedAt };
   const ctx = taipeiNowContext();
   const etaBaseMs = ctx.baseMs;
   const taipeiTrucks = (raw.taipeiTrips || [])
@@ -410,7 +438,11 @@ function processRaw(raw, userLocation) {
     stops,
     stopsFull: Boolean(raw.ntpcStops), // SearchScreen 可拿來顯示「載入中」
     scheduleToday,
-    lastUpdated: new Date().toLocaleString('zh-TW', { hour12: false, timeZone: 'Asia/Taipei' }),
+    lastUpdated: formatDataTimestamp(fetchedAt),
+    sourceUpdatedAt: {
+      ntpc: formatDataTimestamp(sourceUpdatedAt.ntpc),
+      taipei: formatDataTimestamp(sourceUpdatedAt.taipei),
+    },
     dataSource: DATA_SOURCE,
     wasteTypes: WASTE_TYPES,
     weekly: WEEKLY,
@@ -422,7 +454,7 @@ function processRaw(raw, userLocation) {
 // 同步讀 cache (給初次 paint 用,如果有的話)。回傳 processed data 或 null。
 export function getCachedTaipeiData(userLocation = DEFAULT_LOCATION) {
   const cached = readRawCache();
-  return cached ? processRaw(cached.data, userLocation) : null;
+  return cached ? processRaw(cached.data, userLocation, cached.ts) : null;
 }
 
 // 首屏立即渲染用的空骨架:靜態內容(類型/指南/星期)齊全、trucks 為空。
@@ -435,6 +467,7 @@ export function getSkeletonTaipeiData(userLocation = DEFAULT_LOCATION) {
     stopsFull: false,
     scheduleToday: [],
     lastUpdated: '—',
+    sourceUpdatedAt: { ntpc: '—', taipei: '—' },
     dataSource: DATA_SOURCE,
     wasteTypes: WASTE_TYPES,
     weekly: WEEKLY,
@@ -475,7 +508,7 @@ export function applyTruckFilter(trucks, filter) {
     if (source === 'scheduled' && tr.realtime) return false;
     if (!allTypesAllowed) {
       if (!types || types.length === 0) return false;
-      if (!tr.accepts?.some((a) => types.includes(a))) return false;
+      if (tr.accepts?.length && !tr.accepts.some((a) => types.includes(a))) return false;
     }
     return true;
   });

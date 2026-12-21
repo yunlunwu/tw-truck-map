@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 
 // New Taipei City open-data API has no CORS headers.
 // Proxy dev requests through Vite so the browser can fetch it.
-// For production, run the same rewrite on your own backend.
+// Production deployments on Vercel use the equivalent rewrites in vercel.json.
 export default defineConfig({
   plugins: [react()],
   server: {

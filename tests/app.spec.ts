@@ -34,6 +34,44 @@ test.describe('app shell', () => {
     await expect(page.getByText('Live · 1 running')).toBeVisible();
   });
 
+  test('shows truck waste type as unknown when the public data does not provide it', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Search' }).click();
+
+    await expect(page.getByText('Type not provided').first()).toBeVisible();
+  });
+
+  test('keeps the last successful Taipei schedule update time when its API is unavailable', async ({ page }) => {
+    const updatedAt = Date.now() - 30 * 60 * 1000;
+    const formattedUpdate = new Date(updatedAt).toLocaleString('zh-TW', {
+      hour12: false,
+      timeZone: 'Asia/Taipei',
+    });
+    await page.addInitScript(({ key, value }) => {
+      localStorage.setItem(key, JSON.stringify(value));
+    }, {
+      key: 'tw-truck-map:raw:v2',
+      value: {
+        ts: Date.now(),
+        data: {
+          ntpcTrucks: [],
+          taipeiTrips: [],
+          taipeiStops: [],
+          ntpcStops: null,
+          sourceUpdatedAt: { ntpc: updatedAt, taipei: updatedAt },
+        },
+      },
+    });
+    await page.route('**/api/taipei/**', (route) =>
+      route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }),
+    );
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Times' }).click();
+
+    await expect(page.getByText(`Taipei timetable fetched ${formattedUpdate}`)).toBeVisible();
+  });
+
   test('tab bar switches between screens', async ({ page }) => {
     await page.goto('/');
 

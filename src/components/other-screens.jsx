@@ -3,6 +3,7 @@ import { useTaipeiData } from '../data/DataContext.jsx';
 import { isTruckStale, nearestTruckForLocation, taipeiParts, trucksNearCenter } from '../data/taipei.js';
 import { useFavorites } from '../data/useFavorites.js';
 import { theme, WasteChip, Icon, formatEta } from './shared.jsx';
+import { TruckWasteTypes } from './truck-waste-types.jsx';
 import { AddFavoriteModal } from './AddFavoriteModal.jsx';
 import { useLang } from '../i18n.jsx';
 
@@ -135,7 +136,7 @@ export function ScheduleScreen({ dark, density }) {
                 {s.route}
               </div>
               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                {s.types.map(ty => <WasteChip key={ty} type={ty} dark={dark}/>)}
+                <TruckWasteTypes types={s.types} dark={dark}/>
               </div>
             </div>
             {s.eta && (
@@ -203,7 +204,8 @@ export function ScheduleScreen({ dark, density }) {
         <div style={{ fontSize: 16, color: t.accentText, lineHeight: 1 }}>ⓘ</div>
         <div style={{ fontSize: 11.5, color: t.textMuted, lineHeight: 1.5 }}>
           {tr('資料來源:')}{d.dataSource}<br/>
-          {tr('最後更新 ')}{d.lastUpdated}
+          {tr('新北 GPS 資料讀取 {time}', { time: d.sourceUpdatedAt.ntpc })}<br/>
+          {tr('台北班表資料讀取 {time}', { time: d.sourceUpdatedAt.taipei })}
         </div>
       </div>
     </div>
@@ -454,7 +456,7 @@ export function SearchScreen({ dark, density }) {
                   {truck.currentStop}
                 </div>
                 <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  {truck.accepts.map(a => <WasteChip key={a} type={a} dark={dark}/>)}
+                  <TruckWasteTypes types={truck.accepts} dark={dark}/>
                 </div>
               </div>
               {(() => {

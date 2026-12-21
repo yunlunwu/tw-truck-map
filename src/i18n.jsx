@@ -30,8 +30,10 @@ const EN = {
   '重新載入': 'Reload',
   '載入中…': 'Loading…',
   '台北垃圾車地圖': 'Taipei Rubbish Truck Map',
-  '即時追蹤 · 資料來源 臺北市 / 新北市環保局': 'Live tracking · Source: Taipei & New Taipei City EPB',
-  '即時同步中': 'Live sync',
+  '新北即時 GPS · 台北市班表 · 資料來源 臺北市 / 新北市環保局': 'New Taipei live GPS · Taipei City timetable · Sources: Taipei & New Taipei City EPB',
+  '新北 GPS · 台北班表': 'New Taipei GPS · Taipei timetable',
+  '新北 GPS 資料讀取 {time}': 'New Taipei GPS fetched {time}',
+  '台北班表資料讀取 {time}': 'Taipei timetable fetched {time}',
 
   // — Shared: ETA units / filter / tab bar —
   '靠站': 'At stop',
@@ -48,6 +50,7 @@ const EN = {
   '即時 (新北)': 'Live (New Taipei)',
   '排程 (台北)': 'Scheduled (Taipei)',
   '廢棄物類型': 'Waste type',
+  '官方資料未提供各車次的垃圾類型，類型篩選暫不可用': 'Official data does not report waste types per run; type filters are unavailable.',
   '重設': 'Reset',
   '完成': 'Done',
   '地圖': 'Map',
@@ -60,6 +63,7 @@ const EN = {
   '一般垃圾': 'General rubbish',
   '資源回收': 'Recycling',
   '廚餘': 'Food waste',
+  '分類未提供': 'Type not provided',
   '一': 'Mon', '二': 'Tue', '三': 'Wed', '四': 'Thu', '五': 'Fri', '六': 'Sat', '日': 'Sun',
   '一般垃圾(專用垃圾袋)': 'General rubbish (council bags)',
   '必須使用專用垃圾袋': 'Must use council-approved rubbish bags',

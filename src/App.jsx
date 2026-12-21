@@ -374,7 +374,7 @@ function App() {
               {tr('台北垃圾車地圖')}
             </div>
             <div style={{ fontSize: 11.5, color: heroMuted, marginTop: 2, fontWeight: 500 }}>
-              {tr('即時追蹤 · 資料來源 臺北市 / 新北市環保局')}
+              {tr('新北即時 GPS · 台北市班表 · 資料來源 臺北市 / 新北市環保局')}
             </div>
           </div>
         </div>
@@ -386,8 +386,8 @@ function App() {
             fontSize: 11.5, fontWeight: 700, letterSpacing: 0.8,
             display: 'inline-flex', alignItems: 'center', gap: 6,
           }}>
-            <span style={{ width: 6, height: 6, borderRadius: 999, background: '#2BA66F', boxShadow: '0 0 0 3px rgba(43,166,111,0.2)', animation: 'pulse 2s infinite' }}/>
-            {tr('即時同步中')}
+            <span style={{ width: 6, height: 6, borderRadius: 999, background: '#2BA66F' }}/>
+            {tr('新北 GPS · 台北班表')}
           </div>
           <div style={{
             padding: '7px 12px', borderRadius: 999,

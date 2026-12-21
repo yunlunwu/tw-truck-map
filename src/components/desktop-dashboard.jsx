@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTaipeiData } from '../data/DataContext.jsx';
 import { applyTruckFilter, isTruckStale, nearestTruckForLocation, trucksNearCenter } from '../data/taipei.js';
 import { useFavorites } from '../data/useFavorites.js';
-import { theme, WasteChip, Icon, formatEta, FilterPopover, isTruckFilterActive, Tooltip, TruckListSkeleton } from './shared.jsx';
+import { theme, Icon, formatEta, FilterPopover, isTruckFilterActive, Tooltip, TruckListSkeleton } from './shared.jsx';
+import { TruckWasteTypes } from './truck-waste-types.jsx';
 import { MapGL } from './map-gl.jsx';
 import { AddFavoriteModal } from './AddFavoriteModal.jsx';
 import { useLang } from '../i18n.jsx';
@@ -165,7 +166,9 @@ export function DesktopMap({ dark }) {
             boxShadow: '0 0 0 3px rgba(43,166,111,0.2)',
             animation: 'pulse 2s infinite',
           }}/>
-          {tr('即時 · {time} 更新', { time: d.lastUpdated.split(' ')[1] || d.lastUpdated })}
+          {tr('新北 GPS 資料讀取 {time}', { time: d.sourceUpdatedAt.ntpc })}
+          {' · '}
+          {tr('台北班表資料讀取 {time}', { time: d.sourceUpdatedAt.taipei })}
         </div>
       </div>
     <div style={{
@@ -407,7 +410,7 @@ export function DesktopDashboard({ dark, density }) {
                 general: dark ? '#CBD5D0' : '#4B5563',
                 recycle: '#0F7B5A',
                 food: '#B85C2E',
-              }[primary];
+              }[primary] || (dark ? '#CBD5D0' : '#4B5563');
               const focused = d.focusedLocation
                 && Math.abs(d.focusedLocation.lat - truck.latlng.lat) < 1e-6
                 && Math.abs(d.focusedLocation.lng - truck.latlng.lng) < 1e-6;
@@ -467,7 +470,7 @@ export function DesktopDashboard({ dark, density }) {
                       {truck.realtime ? tr('目前位置') : tr('停靠站')} · {truck.currentStop}
                     </div>
                     <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                      {truck.accepts.map(a => <WasteChip key={a} type={a} dark={dark}/>)}
+                      <TruckWasteTypes types={truck.accepts} dark={dark}/>
                       <span style={{ marginLeft: 'auto', fontSize: 11, color: t.textDim, fontWeight: 500 }}>{truck.distance} km</span>
                     </div>
                   </div>
@@ -519,7 +522,8 @@ export function DesktopDashboard({ dark, density }) {
             borderRadius: 10, fontSize: 11.5, color: t.textMuted, lineHeight: 1.5,
             border: `0.5px dashed ${t.border}`,
           }}>
-            {tr('資料來源:{src} · 最後更新 {time}', { src: d.dataSource, time: d.lastUpdated })}
+            {tr('資料來源:{src}', { src: d.dataSource })}<br/>
+            {tr('新北 GPS 資料讀取 {time}', { time: d.sourceUpdatedAt.ntpc })} · {tr('台北班表資料讀取 {time}', { time: d.sourceUpdatedAt.taipei })}
           </div>
         </div>
 
