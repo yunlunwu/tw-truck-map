@@ -5,14 +5,13 @@ import type { Page } from '@playwright/test';
 // and it matches the fixed geolocation set in playwright.config.ts.
 export const DEFAULT_LOCATION = { lat: 25.009805, lng: 121.526576 };
 
-// src/data/taipei.js parses NTPC's "time" field with a plain Date.parse of a
-// naive (no timezone) datetime string, so both the browser and this mock need
-// to agree on what "now" means — stamping it at request time keeps a mocked
-// truck from ever being treated as GPS-stale (src: isTruckStale, 30min cutoff).
+// NTPC's "time" field is a naive datetime in Taipei time (UTC+8), and
+// src/data/taipei.js parses it as such (parseNtpcTime). Stamp the mock in
+// Asia/Taipei too, so the mocked truck is never treated as GPS-stale
+// (isTruckStale, 30min cutoff) whatever timezone the test machine is in.
 function ntpcNow(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const s = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Taipei', hour12: false });
+  return s.replace(/-/g, '/');
 }
 
 const json = (body: unknown) => ({ contentType: 'application/json', body: JSON.stringify(body) });

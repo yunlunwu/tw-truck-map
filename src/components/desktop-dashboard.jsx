@@ -319,7 +319,10 @@ export function DesktopDashboard({ dark, density }) {
                       fontFeatureSettings: '"tnum"', fontVariantNumeric: 'tabular-nums',
                     }}>{f.value}</span>
                     <span style={{ fontSize: 14, fontWeight: 600, opacity: 0.9 }}>{f.unit}</span>
-                    <span style={{ marginLeft: 'auto', fontSize: 18, fontWeight: 700, letterSpacing: -0.3 }}>{next.time}</span>
+                    {/* clock 模式時大數字已經是時刻,右側不再重複同一個時間 */}
+                    {f.mode !== 'clock' && (
+                      <span style={{ marginLeft: 'auto', fontSize: 18, fontWeight: 700, letterSpacing: -0.3 }}>{next.time}</span>
+                    )}
                   </div>
                 );
               })()}
@@ -460,7 +463,7 @@ export function DesktopDashboard({ dark, density }) {
                       fontSize: 11.5, color: t.textMuted, marginTop: 2, marginBottom: 5,
                       overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                     }}>
-                      {tr('目前位置')} · {truck.currentStop}
+                      {truck.realtime ? tr('目前位置') : tr('停靠站')} · {truck.currentStop}
                     </div>
                     <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                       {truck.accepts.map(a => <WasteChip key={a} type={a} dark={dark}/>)}

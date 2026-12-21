@@ -5,8 +5,8 @@
 // 兩家都不回 CORS,dev 全走 vite proxy。正式環境要自建同樣 rewrite 的後端。
 
 import {
-  DEFAULT_LOCATION, WASTE_TYPES, WEEKLY, TODAY_IDX,
-  GUIDE, DATA_SOURCE,
+  DEFAULT_LOCATION, WASTE_TYPES, WEEKLY,
+  GUIDE, DATA_SOURCE, taipeiWeekdayIdx,
 } from './staticData.js';
 
 const NTPC_BASE = '/api/ntpc';
@@ -34,10 +34,20 @@ function estimateEta(distanceKm) {
   return Math.max(1, Math.round((distanceKm / 15) * 60));
 }
 
-// NTPC API 的時間字串形如 "2026/05/23 09:08:32" — 解析成 Date,失敗回 null
+// NTPC API 的時間字串形如 "2026/05/23 09:08:32" — 沒有時區,但一定是台北時間 (UTC+8)。
+// 不能直接 Date.parse:那會用「瀏覽器本機時區」解讀 (Sydney 使用者會差 3 小時,
+// 剛上報的車被當成 3 小時前 → 全部判定 stale),Safari 對這種非 ISO 格式也可能回 NaN。
+// 所以手動拆欄位、明確以 +08:00 換算。帶時區的 ISO 字串則交給 Date.parse。失敗回 null。
+const NAIVE_DATETIME_RE = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/;
 export function parseNtpcTime(s) {
   if (!s) return null;
-  const ms = Date.parse(String(s).replace(/\//g, '-'));
+  const str = String(s).trim();
+  const m = str.match(NAIVE_DATETIME_RE);
+  if (m) {
+    const [, y, mo, d, h, mi, sec = '0'] = m;
+    return new Date(Date.UTC(+y, +mo - 1, +d, +h - 8, +mi, +sec));
+  }
+  const ms = Date.parse(str);
   return Number.isNaN(ms) ? null : new Date(ms);
 }
 
@@ -80,9 +90,9 @@ export function taipeiParts(date = new Date()) {
 }
 
 function deriveStatus(timeStr) {
-  const parsed = Date.parse(timeStr.replace(/\//g, '-'));
-  if (Number.isNaN(parsed)) return 'scheduled';
-  const ageMin = (Date.now() - parsed) / 60000;
+  const dt = parseNtpcTime(timeStr);
+  if (!dt) return 'scheduled';
+  const ageMin = (Date.now() - dt.getTime()) / 60000;
   if (ageMin < 2) return 'approaching';
   if (ageMin < 5) return 'enroute';
   return 'scheduled';
@@ -160,93 +170,125 @@ async function fetchTaipeiCityRoutes() {
   return all.filter((r) => r.經度 && r.緯度 && r.地點);
 }
 
-// 從台北排程資料衍生出:
-//   stops: 以「地點」去重
-//   scheduledTrucks: 每台車 (車號+路線+車次) 找下一個尚未過的抵達時間
-function deriveFromTaipeiRoutes(rows) {
-  // 全部以 Taipei 在地時間為準 (排程資料就是 Taipei 時間)
-  const tpe = taipeiParts();
-  const nowMin = tpe.hour * 60 + tpe.minute;
-
-  // 站點去重
+// 從台北排程資料整理出「與時間無關」的結構 (可以安全地放進 cache):
+//   stops: 以「地點」去重,給地址搜尋用
+//   trips: 每一趟車 (車號+路線+車次) 及其完整站點清單
+// 時間相關的欄位 (ETA、是否靠站、是否已過) 一律在 projectTrip() 依「當下」與「使用者位置」計算,
+// 避免 cache 裡凍結了一小時前的 ETA,也避免只拿到該車「第一站」而不是「離你最近的那一站」。
+function buildTaipeiTrips(rows) {
   const stopMap = new Map();
+  const tripMap = new Map();
   for (const r of rows) {
-    const key = `TP-${r.行政區}-${r.地點}`;
-    if (!stopMap.has(key)) {
-      stopMap.set(key, {
-        id: key,
+    const latlng = { lat: parseFloat(r.緯度), lng: parseFloat(r.經度) };
+    const stopKey = `TP-${r.行政區}-${r.地點}`;
+    if (!stopMap.has(stopKey)) {
+      stopMap.set(stopKey, {
+        id: stopKey,
         name: r.地點,
         city: r.行政區,
         village: r.里別,
         linename: r.路線,
         time: r.抵達時間,
-        latlng: { lat: parseFloat(r.緯度), lng: parseFloat(r.經度) },
+        latlng,
         source: 'taipei',
       });
     }
-  }
-
-  // 每台車找「當前或下一個」站:
-  //   離開時間 < Taipei 現在 → 今天這段過了,把它視為「明天同時刻」(arrMin += 1440)
-  //   抵達時間 ≤ 現在 ≤ 離開時間 → 目前靠站中 (at_stop)
-  //   抵達時間 > 現在 → 即將到達
-  // 取每 (車號+路線+車次) 離我們最「近」的那筆 (含跨日 wrap 後的最小 arrMin)
-  const truckMap = new Map();
-  for (const r of rows) {
-    let arrMin = hhmmToMinutes(r.抵達時間);
-    let leaveMin = hhmmToMinutes(r.離開時間);
-    if (leaveMin < nowMin) {
-      arrMin += 1440;   // 整段已過 → 視為明天同樣時刻
-      leaveMin += 1440;
+    const tripKey = `TP-${r.車號}-${r.路線}-${r.車次}`;
+    let trip = tripMap.get(tripKey);
+    if (!trip) {
+      trip = {
+        id: tripKey,
+        route: `${r.行政區} ${r.路線}`,
+        car: r.車號,
+        cityname: r.行政區,
+        lineid: r.路線,
+        stops: [],
+      };
+      tripMap.set(tripKey, trip);
     }
-    const key = `TP-${r.車號}-${r.路線}-${r.車次}`;
-    const existing = truckMap.get(key);
-    if (!existing || existing._arrMin > arrMin) {
-      truckMap.set(key, { ...r, _arrMin: arrMin, _leaveMin: leaveMin });
+    trip.stops.push({
+      name: r.地點,
+      latlng,
+      arr: hhmmToMinutes(r.抵達時間),
+      leave: hhmmToMinutes(r.離開時間),
+    });
+  }
+  return { stops: [...stopMap.values()], trips: [...tripMap.values()] };
+}
+
+// 台北市週三、週日停收 (見 WEEKLY)。排程推算到「下一個有收的日子」。
+const isServiceDay = (idx) => (WEEKLY[((idx % 7) + 7) % 7]?.types?.length ?? 0) > 0;
+
+export function taipeiNowContext(date = new Date()) {
+  const p = taipeiParts(date);
+  return { nowMin: p.hour * 60 + p.minute, dayIdx: taipeiWeekdayIdx(date) };
+}
+
+// 某一站距今要再過幾天才會有車:今天有收且還沒離站 → 0;否則往後找第一個有收的日子。
+function serviceDayOffset(ctx, leaveMin) {
+  let k = isServiceDay(ctx.dayIdx) && leaveMin >= ctx.nowMin ? 0 : 1;
+  while (k < 8 && !isServiceDay(ctx.dayIdx + k)) k++;
+  return k;
+}
+
+function stopTiming(stop, ctx) {
+  const dayOffset = serviceDayOffset(ctx, stop.leave);
+  const atStop = dayOffset === 0 && stop.arr <= ctx.nowMin && ctx.nowMin <= stop.leave;
+  const eta = atStop ? 0 : Math.max(0, stop.arr + dayOffset * 1440 - ctx.nowMin);
+  return { dayOffset, atStop, eta };
+}
+
+const hhmm = (min) =>
+  `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+// 把一趟台北排程車「投影」到某個中心點:
+//   有 center → 取這趟車離 center 最近的那一站 (= 你要倒垃圾的地方),ETA 算到那一站
+//   沒 center → 取這趟車接下來最早會到的那一站
+export function projectTrip(trip, center, ctx = taipeiNowContext()) {
+  let best = null;
+  let bestScore = Infinity;
+  let bestTiming = null;
+  for (const st of trip.stops) {
+    const timing = stopTiming(st, ctx);
+    const score = center ? haversineKm(center, st.latlng) : timing.eta;
+    if (score < bestScore || (score === bestScore && timing.eta < bestTiming.eta)) {
+      best = st; bestScore = score; bestTiming = timing;
     }
   }
+  if (!best) return null;
+  const { atStop, eta, dayOffset } = bestTiming;
+  return {
+    id: trip.id,
+    route: trip.route,
+    currentStop: best.name,
+    accepts: inferAccepts(),
+    latlng: best.latlng,
+    status: atStop ? 'at_stop' : 'scheduled',
+    atStop,
+    car: trip.car,
+    cityname: trip.cityname,
+    lineid: trip.lineid,
+    time: atStop ? `靠站中 ${hhmm(best.arr)}–${hhmm(best.leave)}` : `預計 ${hhmm(best.arr)}`,
+    source: 'taipei',
+    realtime: false,
+    scheduledArriveMin: eta,
+    eta,
+    // 今天已不會再到這一站 (已過站或今天停收) → 排序沉底、不進「下一班」
+    passedToday: dayOffset > 0,
+    trip,
+  };
+}
 
-  const scheduledTrucks = [...truckMap.values()].map((r) => {
-    const arrMin = r._arrMin;
-    const leaveMin = r._leaveMin;
-    const atStop = arrMin <= nowMin && nowMin <= leaveMin;
-    const eta = atStop ? 0 : Math.max(0, arrMin - nowMin);
-    // arrMin 可能 ≥ 1440 (跨日 wrap),顯示時 mod 1440 取回 HH:MM
-    const arrShow = arrMin % 1440;
-    const leaveShow = leaveMin % 1440;
-    const hh = String(Math.floor(arrShow / 60)).padStart(2, '0');
-    const mm = String(arrShow % 60).padStart(2, '0');
-    const leaveHh = String(Math.floor(leaveShow / 60)).padStart(2, '0');
-    const leaveMm = String(leaveShow % 60).padStart(2, '0');
-    return {
-      id: `TP-${r.車號}-${r.路線}-${r.車次}`,
-      route: `${r.行政區} ${r.路線}`,
-      currentStop: r.地點,
-      accepts: inferAccepts(),
-      latlng: { lat: parseFloat(r.緯度), lng: parseFloat(r.經度) },
-      status: atStop ? 'at_stop' : 'scheduled',
-      atStop,
-      car: r.車號,
-      cityname: r.行政區,
-      lineid: r.路線,
-      time: atStop
-        ? `靠站中 ${hh}:${mm}–${leaveHh}:${leaveMm}`
-        : `預計 ${hh}:${mm}`,
-      source: 'taipei',
-      realtime: false,
-      scheduledArriveMin: eta,
-      // 跨日 wrap 過 → 原本應該今天到,但已過,顯示時當作「已過今天班次」
-      passedToday: arrMin >= 1440,
-    };
-  });
-
-  return { stops: [...stopMap.values()], scheduledTrucks };
+// 對任一中心點重新投影台北排程車;realtime 車原樣回傳
+function reprojectTruck(tr, center, ctx) {
+  return tr.trip ? { ...tr, ...projectTrip(tr.trip, center, ctx) } : tr;
 }
 
 // ── cache (stale-while-revalidate via localStorage) ──────
 // raw 快取:純抓回來的 record list,跟 userLocation 無關。
 // userLocation 變了不用重抓,只 re-decorate。
-const CACHE_KEY = 'tw-truck-map:raw:v1';
+// v2: 台北資料改存「與時間無關」的 trips (v1 存的是算好 ETA 的車,會凍結在抓取當下)
+const CACHE_KEY = 'tw-truck-map:raw:v2';
 const CACHE_HARD_MAX_AGE_MS = 60 * 60 * 1000; // 1h 之後寧可重抓
 
 function readRawCache() {
@@ -285,13 +327,19 @@ async function fetchRawTaipeiData() {
       return [];
     }),
   ]);
-  const { stops: taipeiStops, scheduledTrucks: taipeiTrucks } =
-    deriveFromTaipeiRoutes(taipeiRoutes);
-  return { ntpcTrucks, taipeiTrucks, taipeiStops, ntpcStops: null };
+  const { stops: taipeiStops, trips: taipeiTrips } = buildTaipeiTrips(taipeiRoutes);
+  return { ntpcTrucks, taipeiTrips, taipeiStops, ntpcStops: null };
 }
 
+// 「下一班」hero:先看這個半徑內、今天還會來的車,依「最快到」排序;半徑內都沒有才退回最近的。
+const HERO_RADIUS_KM = 0.5;
+
 function processRaw(raw, userLocation) {
-  const allTrucks = [...raw.ntpcTrucks, ...raw.taipeiTrucks].map((tr) => {
+  const ctx = taipeiNowContext();
+  const taipeiTrucks = (raw.taipeiTrips || [])
+    .map((trip) => projectTrip(trip, userLocation, ctx))
+    .filter(Boolean);
+  const allTrucks = [...raw.ntpcTrucks, ...taipeiTrucks].map((tr) => {
     const distance = haversineKm(userLocation, tr.latlng);
     // realtime 車不算 forward eta (距離 /15 km/h 沒語意,車不必朝你來),
     // 顯示時改用 tr.time 的最後 GPS 上報時間。
@@ -311,10 +359,15 @@ function processRaw(raw, userLocation) {
     ? [...raw.ntpcStops, ...raw.taipeiStops]
     : raw.taipeiStops;
 
-  // 「下一班」hero 只挑「即將抵達」的車 — 排除掉 GPS 已掉訊或今天班次已過的
+  // 「下一班」hero 只挑「即將抵達」的車 — 排除掉 GPS 已掉訊或今天班次已過的。
+  // allTrucks 是依距離排序;hero 要的是「最快來到你附近」,所以半徑內改依 ETA 排
+  // (realtime 車沒有 forward ETA,視為 0 → 附近有即時車時優先顯示)。
   const upcoming = allTrucks.filter((tr) => !isTruckStale(tr));
-  const nearest3 = upcoming.slice(0, 3);
-  const scheduleToday = nearest3.map((tr) => {
+  const nearby = upcoming.filter((tr) => tr.distance <= HERO_RADIUS_KM);
+  const heroPicks = nearby.length
+    ? [...nearby].sort((a, b) => (a.eta ?? 0) - (b.eta ?? 0) || a.distance - b.distance).slice(0, 3)
+    : upcoming.slice(0, 3);
+  const scheduleToday = heroPicks.map((tr) => {
     // 顯示時間: realtime → 最後 GPS 上報時刻; scheduled → now + eta
     let time = '—';
     let basis = null;
@@ -349,7 +402,7 @@ function processRaw(raw, userLocation) {
     dataSource: DATA_SOURCE,
     wasteTypes: WASTE_TYPES,
     weekly: WEEKLY,
-    todayIdx: TODAY_IDX,
+    todayIdx: taipeiWeekdayIdx(),
     guide: GUIDE,
   };
 }
@@ -373,7 +426,7 @@ export function getSkeletonTaipeiData(userLocation = DEFAULT_LOCATION) {
     dataSource: DATA_SOURCE,
     wasteTypes: WASTE_TYPES,
     weekly: WEEKLY,
-    todayIdx: TODAY_IDX,
+    todayIdx: taipeiWeekdayIdx(),
     guide: GUIDE,
     loading: true,
   };
@@ -420,8 +473,11 @@ export function applyTruckFilter(trucks, filter) {
 // realtime 車不再算 forward eta (顯示時用 reportedAt);scheduled 車 eta 是排程固定值,不動。
 export function trucksNearCenter(trucks, center, { limit = 20, maxKm = Infinity } = {}) {
   if (!center || !trucks?.length) return [];
+  const ctx = taipeiNowContext();
   return trucks
-    .map((tr) => {
+    .map((t0) => {
+      // 台北排程車換成「離這個中心點最近的那一站」再算距離 / ETA
+      const tr = reprojectTruck(t0, center, ctx);
       const dist = haversineKm(center, tr.latlng);
       return {
         ...tr,
@@ -439,16 +495,26 @@ export function trucksNearCenter(trucks, center, { limit = 20, maxKm = Infinity 
 // 給定收藏地點的座標,找「最靠近它」的車。
 //   realtime 車 (NTPC GPS): 不提供 forward eta;UI 改用 reportedAt 顯示最後上報時間
 //   scheduled 車 (Taipei): eta = 排程已算好的 minutes-until-arrive
+// 台北排程車會先投影到「離這個地點最近的那一站」。常常好幾趟車共用同一站,
+// 所以在「最近距離 + 50m」內再挑:今天還會來的優先,其次最快到的。
+const NEAREST_TIE_KM = 0.05;
 export function nearestTruckForLocation(latlng, trucks) {
   if (!latlng || !trucks?.length) return null;
-  let best = null;
-  let bestDist = Infinity;
-  for (const tr of trucks) {
-    const d = haversineKm(latlng, tr.latlng);
-    if (d < bestDist) { bestDist = d; best = tr; }
-  }
-  if (!best) return null;
-  const distance = Math.round(bestDist * 10) / 10;
+  const ctx = taipeiNowContext();
+  const projected = trucks.map((t0) => {
+    const tr = reprojectTruck(t0, latlng, ctx);
+    return { tr, d: haversineKm(latlng, tr.latlng) };
+  });
+  const minDist = Math.min(...projected.map((p) => p.d));
+  if (!Number.isFinite(minDist)) return null;
+  const candidates = projected
+    .filter((p) => p.d <= minDist + NEAREST_TIE_KM)
+    .sort((a, b) =>
+      (isTruckStale(a.tr) ? 1 : 0) - (isTruckStale(b.tr) ? 1 : 0)
+      || (a.tr.realtime ? 0 : a.tr.eta ?? Infinity) - (b.tr.realtime ? 0 : b.tr.eta ?? Infinity)
+      || a.d - b.d);
+  const best = candidates[0].tr;
+  const distance = Math.round(candidates[0].d * 10) / 10;
   const eta = best.realtime ? null : best.eta;
   return {
     truck: best,

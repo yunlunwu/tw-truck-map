@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTaipeiData } from '../data/DataContext.jsx';
-import { haversineKm, isTruckStale, nearestTruckForLocation } from '../data/taipei.js';
+import { isTruckStale, nearestTruckForLocation, trucksNearCenter } from '../data/taipei.js';
 import { useFavorites } from '../data/useFavorites.js';
 import { theme, WasteChip, Icon, formatEta } from './shared.jsx';
 import { AddFavoriteModal } from './AddFavoriteModal.jsx';
@@ -61,7 +61,9 @@ export function ScheduleScreen({ dark, density }) {
                     fontFeatureSettings: '"tnum"', fontVariantNumeric: 'tabular-nums',
                   }}>{f.value}</span>
                   <span style={{ fontSize: 15, fontWeight: 600, opacity: 0.9 }}>{f.mode === 'minutes' ? tr('分鐘後') : f.unit}</span>
-                  <span style={{ marginLeft: 'auto', fontSize: 22, fontWeight: 700, letterSpacing: -0.4 }}>{next.time}</span>
+                  {f.mode !== 'clock' && (
+                    <span style={{ marginLeft: 'auto', fontSize: 22, fontWeight: 700, letterSpacing: -0.4 }}>{next.time}</span>
+                  )}
                 </div>
               );
             })()}
@@ -250,12 +252,8 @@ export function SearchScreen({ dark, density }) {
 
   // 依 effectiveCenter 重算車輛距離並過濾
   const truckResults = useMemo(() => {
-    return d.trucks
-      .map((tr) => ({
-        ...tr,
-        distance: Math.round(haversineKm(effectiveCenter, tr.latlng) * 10) / 10,
-      }))
-      .filter((tr) => tr.distance <= radiusKm)
+    // trucksNearCenter 會把台北排程車換成「離搜尋中心最近的那一站」再算距離
+    return trucksNearCenter(d.trucks, effectiveCenter, { limit: Infinity, maxKm: radiusKm })
       .filter((tr) => {
         if (!qLower) return true;
         return (
