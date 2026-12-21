@@ -374,7 +374,7 @@ function App() {
               {tr('台北垃圾車地圖')}
             </div>
             <div style={{ fontSize: 11.5, color: heroMuted, marginTop: 2, fontWeight: 500 }}>
-              {tr('即時追蹤 · 資料來源 新北市政府環保局')}
+              {tr('即時追蹤 · 資料來源 臺北市 / 新北市環保局')}
             </div>
           </div>
         </div>

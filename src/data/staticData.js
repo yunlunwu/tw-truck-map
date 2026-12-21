@@ -17,7 +17,15 @@ export const WEEKLY = [
   { day: '六', types: ['general', 'food'] },
   { day: '日', types: [] },
 ];
-export const TODAY_IDX = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
+// 「星期幾」一律以 Asia/Taipei 為準:使用者在其他時區 (例如 Sydney 週一凌晨 = 台北週日晚上)
+// 時不能用瀏覽器本機的 getDay()。回傳 0 = 週一 … 6 = 週日 (對應 WEEKLY 的索引)。
+const WEEKDAY_IDX = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+export function taipeiWeekdayIdx(date = new Date()) {
+  const wd = date.toLocaleString('en-US', { timeZone: 'Asia/Taipei', weekday: 'short' });
+  return WEEKDAY_IDX[wd] ?? 0;
+}
+// 保留舊的常數 export 以免外部引用壞掉;實際資料流改在 processRaw 時即時計算。
+export const TODAY_IDX = taipeiWeekdayIdx();
 
 export const GUIDE = [
   { type: 'general', title: '一般垃圾(專用垃圾袋)', rule: '必須使用專用垃圾袋',               items: ['廢紙、衛生紙', '保鮮膜', '口罩', '吸管', '菸蒂', '嬰兒尿布'] },
@@ -25,7 +33,7 @@ export const GUIDE = [
   { type: 'food',    title: '廚餘',                  rule: '瀝乾水分,分「養豬、菜、加熱」二類',  items: ['生、熟食', '果皮', '菜葉', '茶葉渣', '咖啡渣', '剩飯剩菜'] },
 ];
 
-export const DATA_SOURCE = '新北市政府環保局 · data.ntpc.gov.tw';
+export const DATA_SOURCE = '臺北市環保局 · data.taipei / 新北市環保局 · data.ntpc.gov.tw';
 
 // 當 geolocation 被拒絕或不可用時的預設位置(新北市永和區)
 export const DEFAULT_LOCATION = { lat: 25.009805, lng: 121.526576, name: '新北市永和區' };

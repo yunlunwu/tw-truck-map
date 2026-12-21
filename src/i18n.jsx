@@ -30,12 +30,13 @@ const EN = {
   '重新載入': 'Reload',
   '載入中…': 'Loading…',
   '台北垃圾車地圖': 'Taipei Rubbish Truck Map',
-  '即時追蹤 · 資料來源 新北市政府環保局': 'Live tracking · Source: New Taipei City EPB',
+  '即時追蹤 · 資料來源 臺北市 / 新北市環保局': 'Live tracking · Source: Taipei & New Taipei City EPB',
   '即時同步中': 'Live sync',
 
   // — Shared: ETA units / filter / tab bar —
   '靠站': 'At stop',
   '目前位置': 'Current location',
+  '停靠站': 'Stop',
   '最後上報': 'last report',
   '分鐘': 'min',
   '現在': 'Now',
@@ -82,7 +83,7 @@ const EN = {
   '茶葉渣': 'Tea leaves',
   '咖啡渣': 'Coffee grounds',
   '剩飯剩菜': 'Leftovers',
-  '新北市政府環保局 · data.ntpc.gov.tw': 'New Taipei City EPB · data.ntpc.gov.tw',
+  '臺北市環保局 · data.taipei / 新北市環保局 · data.ntpc.gov.tw': 'Taipei City EPB · data.taipei / New Taipei City EPB · data.ntpc.gov.tw',
 
   // — Schedule screen —
   '我的位置': 'My location',

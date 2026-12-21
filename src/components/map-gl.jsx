@@ -11,6 +11,7 @@ const TYPE_LABEL = { general: '一般', recycle: '回收', food: '廚餘' };
 function TruckPopupContent({ truck, dark }) {
   const { t: tr } = useLang();
   const { value, unit } = formatEta(truck.eta, {
+                    baseMs: truck.etaBaseMs,
     atStop: truck.atStop,
     reportedAt: truck.realtime ? truck.time : null,
     t: tr,
@@ -77,6 +78,7 @@ function truckDivIcon({ truck, dark, selected, tr = (s) => s }) {
   const color = TRUCK_COLORS[primary](dark);
   const stale = isTruckStale(truck);
   const { value, mode } = formatEta(truck.eta, {
+                    baseMs: truck.etaBaseMs,
     reportedAt: truck.realtime ? truck.time : null,
     t: tr,
   });
