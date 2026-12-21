@@ -435,6 +435,7 @@ export function DesktopDashboard({ dark, density }) {
                 >
                   {(() => {
                     const f = formatEta(truck.eta, {
+                    baseMs: truck.etaBaseMs,
                       atStop: truck.atStop,
                       reportedAt: truck.realtime ? truck.time : null,
                       t: tr,
@@ -579,6 +580,7 @@ export function DesktopDashboard({ dark, density }) {
                   </div>
                   {(() => {
                     const ef = formatEta(nearest?.eta, {
+                    baseMs: nearest?.etaBaseMs,
                       atStop: nearest?.atStop,
                       reportedAt: nearest?.reportedAt,
                       t: tr,

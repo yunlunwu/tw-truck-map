@@ -459,6 +459,7 @@ export function SearchScreen({ dark, density }) {
               </div>
               {(() => {
                 const f = formatEta(truck.eta, {
+                    baseMs: truck.etaBaseMs,
                   atStop: truck.atStop,
                   reportedAt: truck.realtime ? truck.time : null,
                   t: tr,
@@ -576,6 +577,7 @@ export function FavoritesScreen({ dark, density, setTab }) {
                 </div>
                 {(() => {
                   const ef = formatEta(nearest?.eta, {
+                    baseMs: nearest?.etaBaseMs,
                     atStop: nearest?.atStop,
                     reportedAt: nearest?.reportedAt,
                     t: tr,

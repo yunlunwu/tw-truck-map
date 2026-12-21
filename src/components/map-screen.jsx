@@ -183,6 +183,7 @@ function BottomSheet({ dark, trucks, selectedTruck, setSelectedTruck, density })
             }}>
               {(() => {
                 const f = formatEta(truck.eta, {
+                    baseMs: truck.etaBaseMs,
                   atStop: truck.atStop,
                   reportedAt: truck.realtime ? truck.time : null,
                   t: tr,

@@ -219,9 +219,15 @@ function buildTaipeiTrips(rows) {
 // 台北市週三、週日停收 (見 WEEKLY)。排程推算到「下一個有收的日子」。
 const isServiceDay = (idx) => (WEEKLY[((idx % 7) + 7) % 7]?.types?.length ?? 0) > 0;
 
+// baseMs = 這次計算所用的「整分」時間點。ETA (分鐘) 一律相對於它;
+// 顯示時刻時用 baseMs + eta,畫面晚幾分鐘才 render (例如 useMemo 快取) 也不會漂移。
 export function taipeiNowContext(date = new Date()) {
   const p = taipeiParts(date);
-  return { nowMin: p.hour * 60 + p.minute, dayIdx: taipeiWeekdayIdx(date) };
+  return {
+    nowMin: p.hour * 60 + p.minute,
+    dayIdx: taipeiWeekdayIdx(date),
+    baseMs: Math.floor(date.getTime() / 60000) * 60000,
+  };
 }
 
 // 某一站距今要再過幾天才會有車:今天有收且還沒離站 → 0;否則往後找第一個有收的日子。
@@ -273,6 +279,7 @@ export function projectTrip(trip, center, ctx = taipeiNowContext()) {
     realtime: false,
     scheduledArriveMin: eta,
     eta,
+    etaBaseMs: ctx.baseMs,
     // 今天已不會再到這一站 (已過站或今天停收) → 排序沉底、不進「下一班」
     passedToday: dayOffset > 0,
     trip,
@@ -336,8 +343,7 @@ const HERO_RADIUS_KM = 0.5;
 
 function processRaw(raw, userLocation) {
   const ctx = taipeiNowContext();
-  // ETA 是以「整分」(ctx.nowMin) 算的,換回時刻也要從同一個整分起算,否則秒數會讓時刻多跳 1 分鐘
-  const etaBaseMs = Math.floor(Date.now() / 60000) * 60000;
+  const etaBaseMs = ctx.baseMs;
   const taipeiTrucks = (raw.taipeiTrips || [])
     .map((trip) => projectTrip(trip, userLocation, ctx))
     .filter(Boolean);
@@ -526,6 +532,7 @@ export function nearestTruckForLocation(latlng, trucks) {
     truck: best,
     distance,
     eta,
+    etaBaseMs: best.etaBaseMs,
     atStop: best.atStop || false,
     reportedAt: best.realtime ? best.time : null,
   };
