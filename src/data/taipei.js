@@ -336,6 +336,8 @@ const HERO_RADIUS_KM = 0.5;
 
 function processRaw(raw, userLocation) {
   const ctx = taipeiNowContext();
+  // ETA 是以「整分」(ctx.nowMin) 算的,換回時刻也要從同一個整分起算,否則秒數會讓時刻多跳 1 分鐘
+  const etaBaseMs = Math.floor(Date.now() / 60000) * 60000;
   const taipeiTrucks = (raw.taipeiTrips || [])
     .map((trip) => projectTrip(trip, userLocation, ctx))
     .filter(Boolean);
@@ -364,9 +366,12 @@ function processRaw(raw, userLocation) {
   // (realtime 車沒有 forward ETA,視為 0 → 附近有即時車時優先顯示)。
   const upcoming = allTrucks.filter((tr) => !isTruckStale(tr));
   const nearby = upcoming.filter((tr) => tr.distance <= HERO_RADIUS_KM);
-  const heroPicks = nearby.length
-    ? [...nearby].sort((a, b) => (a.eta ?? 0) - (b.eta ?? 0) || a.distance - b.distance).slice(0, 3)
-    : upcoming.slice(0, 3);
+  // 半徑內不足 3 台時,用半徑外最近的補滿 (「今日其餘班次」才不會變空)
+  const nearbySorted = [...nearby].sort((a, b) => (a.eta ?? 0) - (b.eta ?? 0) || a.distance - b.distance);
+  const heroPicks = [
+    ...nearbySorted,
+    ...upcoming.filter((tr) => tr.distance > HERO_RADIUS_KM),
+  ].slice(0, 3);
   const scheduleToday = heroPicks.map((tr) => {
     // 顯示時間: realtime → 最後 GPS 上報時刻; scheduled → now + eta
     let time = '—';
@@ -374,7 +379,7 @@ function processRaw(raw, userLocation) {
     if (tr.realtime) {
       basis = parseNtpcTime(tr.time);
     } else if (typeof tr.eta === 'number') {
-      basis = new Date(Date.now() + tr.eta * 60000);
+      basis = new Date(etaBaseMs + tr.eta * 60000);
     }
     if (basis) {
       const p = taipeiParts(basis);
@@ -385,6 +390,7 @@ function processRaw(raw, userLocation) {
       types: tr.accepts,
       route: tr.route,
       eta: tr.eta,
+      etaBaseMs,
       atStop: tr.atStop || false,
       reportedAt: tr.realtime ? tr.time : null,
       realtime: tr.realtime,
@@ -496,8 +502,8 @@ export function trucksNearCenter(trucks, center, { limit = 20, maxKm = Infinity 
 //   realtime 車 (NTPC GPS): 不提供 forward eta;UI 改用 reportedAt 顯示最後上報時間
 //   scheduled 車 (Taipei): eta = 排程已算好的 minutes-until-arrive
 // 台北排程車會先投影到「離這個地點最近的那一站」。常常好幾趟車共用同一站,
-// 所以在「最近距離 + 50m」內再挑:今天還會來的優先,其次最快到的。
-const NEAREST_TIE_KM = 0.05;
+// 所以在「最近距離 + 150m」(走路一兩分鐘) 內再挑:今天還會來的優先,其次最快到的。
+const NEAREST_TIE_KM = 0.15;
 export function nearestTruckForLocation(latlng, trucks) {
   if (!latlng || !trucks?.length) return null;
   const ctx = taipeiNowContext();

@@ -1,10 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTaipeiData } from '../data/DataContext.jsx';
-import { isTruckStale, nearestTruckForLocation, trucksNearCenter } from '../data/taipei.js';
+import { isTruckStale, nearestTruckForLocation, taipeiParts, trucksNearCenter } from '../data/taipei.js';
 import { useFavorites } from '../data/useFavorites.js';
 import { theme, WasteChip, Icon, formatEta } from './shared.jsx';
 import { AddFavoriteModal } from './AddFavoriteModal.jsx';
 import { useLang } from '../i18n.jsx';
+
+// 「今日其餘班次」右側的日期:以台北日期顯示,例如「12/21 週一」/ English「21/12 Mon」
+function taipeiDateLabel(todayIdx, weekly, tr) {
+  const p = taipeiParts();
+  const mm = String(p.month).padStart(2, '0');
+  const dd = String(p.day).padStart(2, '0');
+  const day = weekly?.[todayIdx]?.day ?? '';
+  const isZh = tr('一') === '一';
+  return isZh ? `${mm}/${dd} 週${day}` : `${dd}/${mm} ${day}`;
+}
 
 export function ScheduleScreen({ dark, density }) {
   const { t: tr } = useLang();
@@ -47,13 +57,13 @@ export function ScheduleScreen({ dark, density }) {
             <div style={{
               padding: '3px 8px', borderRadius: 6, background: 'rgba(255,255,255,0.18)',
               fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4,
-            }}>{tr('即時')}</div>
+            }}>{next.realtime ? tr('即時') : tr('排程')}</div>
           )}
         </div>
         {next ? (
           <>
             {(() => {
-              const f = formatEta(next.eta, { atStop: next.atStop, reportedAt: next.reportedAt, t: tr });
+              const f = formatEta(next.eta, { atStop: next.atStop, reportedAt: next.reportedAt, baseMs: next.etaBaseMs, t: tr });
               return (
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 10 }}>
                   <span style={{
@@ -104,7 +114,7 @@ export function ScheduleScreen({ dark, density }) {
         <div style={{ fontSize: 12.5, fontWeight: 700, color: t.textMuted, letterSpacing: 1, textTransform: 'uppercase' }}>
           {tr('今日其餘班次')}
         </div>
-        <div style={{ fontSize: 12, color: t.textDim }}>{tr('04/21 週二')}</div>
+        <div style={{ fontSize: 12, color: t.textDim }}>{taipeiDateLabel(d.todayIdx, d.weekly, tr)}</div>
       </div>
       <div style={{
         margin: '0 16px', background: t.surface, borderRadius: 16,

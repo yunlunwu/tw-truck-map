@@ -311,7 +311,7 @@ export function DesktopDashboard({ dark, density }) {
           {next ? (
             <>
               {(() => {
-                const f = formatEta(next.eta, { atStop: next.atStop, reportedAt: next.reportedAt, t: tr });
+                const f = formatEta(next.eta, { atStop: next.atStop, reportedAt: next.reportedAt, baseMs: next.etaBaseMs, t: tr });
                 return (
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 4 }}>
                     <span style={{

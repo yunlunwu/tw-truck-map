@@ -27,7 +27,9 @@ export function formatEta(etaMin, opts = {}) {
   if (etaMin === 0) return { value: tr('現在'), unit: tr('即將抵達'), mode: 'now' };
   if (etaMin <= 10) return { value: String(etaMin), unit: tr('分鐘'), mode: 'minutes' };
   const now = new Date();
-  const arrival = new Date(now.getTime() + etaMin * 60000);
+  // eta 以整分計:預設從「目前這一分鐘」起算;呼叫端若有資料計算當下的基準 (opts.baseMs) 就用它
+  const baseMs = opts.baseMs ?? Math.floor(now.getTime() / 60000) * 60000;
+  const arrival = new Date(baseMs + etaMin * 60000);
   // 把 now / arrival / tomorrow 都換到 Taipei 時區的日曆切片再比
   const tpeNow = taipeiParts(now);
   const tpeArr = taipeiParts(arrival);
