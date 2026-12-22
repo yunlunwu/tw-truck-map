@@ -1,11 +1,28 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+function emitPrecacheManifest() {
+  return {
+    name: 'emit-precache-manifest',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const assets = Object.keys(bundle)
+        .filter((file) => /\.(js|css)$/.test(file))
+        .map((file) => `/${file}`);
+      this.emitFile({
+        type: 'asset',
+        fileName: 'precache-manifest.json',
+        source: JSON.stringify(assets),
+      });
+    },
+  };
+}
+
 // New Taipei City open-data API has no CORS headers.
 // Proxy dev requests through Vite so the browser can fetch it.
 // Production deployments on Vercel use the equivalent rewrites in vercel.json.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), emitPrecacheManifest()],
   server: {
     proxy: {
       '/api/ntpc': {

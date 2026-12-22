@@ -1,14 +1,47 @@
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { fetchTaipeiData, reverseGeocode, getCachedTaipeiData, getSkeletonTaipeiData, ensureNtpcStops } from './data/taipei.js';
+import { fetchTaipeiData, reverseGeocode, getCachedTaipeiData, getSkeletonTaipeiData, ensureNtpcStops, nearestTruckForLocation, taipeiParts } from './data/taipei.js';
 import { DEFAULT_LOCATION, LOCATION_PRESETS } from './data/staticData.js';
 import { TaipeiDataProvider } from './data/DataContext.jsx';
+import { useFavorites } from './data/useFavorites.js';
 import { theme, TabBar, Icon } from './components/shared.jsx';
 import { MapScreen } from './components/map-screen.jsx';
 import { DesktopDashboard } from './components/desktop-dashboard.jsx';
+import { ArrivalAlertToggle } from './components/arrival-alert-toggle.jsx';
 import { useLang, localizeData, LANGS } from './i18n.jsx';
 
 // Manual location override (for viewing Taiwan from abroad). Persisted so it sticks.
 const LOC_OVERRIDE_KEY = 'locationOverride';
+const SCHEDULE_ALERTS_KEY = 'tw-truck-map:schedule-alerts:v1';
+const ALERT_HISTORY_KEY = 'tw-truck-map:alert-history:v1';
+const ALERT_DATA_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function readScheduleAlertsEnabled() {
+  try {
+    return localStorage.getItem(SCHEDULE_ALERTS_KEY) === 'true';
+  } catch (error) {
+    console.warn('read schedule alert preference failed:', error);
+    return false;
+  }
+}
+
+function readAlertHistory() {
+  try {
+    const history = JSON.parse(localStorage.getItem(ALERT_HISTORY_KEY) || '[]');
+    return Array.isArray(history) ? history.filter((key) => typeof key === 'string') : [];
+  } catch (error) {
+    console.warn('read arrival alert history failed:', error);
+    return [];
+  }
+}
+
+function writeAlertHistory(history) {
+  try {
+    localStorage.setItem(ALERT_HISTORY_KEY, JSON.stringify(history.slice(-100)));
+  } catch (error) {
+    console.warn('persist arrival alert history failed:', error);
+  }
+}
+
 function readLocationOverride() {
   try {
     const o = JSON.parse(localStorage.getItem(LOC_OVERRIDE_KEY));
@@ -23,7 +56,7 @@ const SearchScreen = lazy(() => import('./components/other-screens.jsx').then((m
 const FavoritesScreen = lazy(() => import('./components/other-screens.jsx').then((m) => ({ default: m.FavoritesScreen })));
 const GuideScreen = lazy(() => import('./components/other-screens.jsx').then((m) => ({ default: m.GuideScreen })));
 
-function TweaksPanel({ dark, setDark, density, setDensity, locOverride, chooseLocation, visible, onClose }) {
+function TweaksPanel({ dark, setDark, density, setDensity, locOverride, chooseLocation, installPrompt, installApp, visible, onClose }) {
   const { lang, setLang, t: tr } = useLang();
   if (!visible) return null;
   const t = theme(dark);
@@ -109,16 +142,49 @@ function TweaksPanel({ dark, setDark, density, setDensity, locOverride, chooseLo
           );
         })}
       </div>
+      {installPrompt && (
+        <button onClick={installApp} style={{
+          width: '100%', marginTop: 14, padding: 9, borderRadius: 10,
+          background: t.accent, color: '#fff', border: 'none',
+          fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
+        }}>{tr('安裝 App')}</button>
+      )}
     </div>
   );
 }
 
 function App() {
+  const favoriteState = useFavorites();
   const [dark, setDark] = useState(false);
   const [density, setDensity] = useState('comfortable');
   const [tab, setTab] = useState('map');
   const [tweaksOpen, setTweaksOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [scheduleAlertsEnabled, setScheduleAlertsEnabledState] = useState(readScheduleAlertsEnabled);
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const notifiedAlertsRef = useRef(null);
+  const pendingAlertsRef = useRef(new Set());
+
+  const setScheduleAlertsEnabled = (enabled) => {
+    setScheduleAlertsEnabledState(enabled);
+    try {
+      localStorage.setItem(SCHEDULE_ALERTS_KEY, String(enabled));
+    } catch (error) {
+      console.warn('persist schedule alert preference failed:', error);
+    }
+  };
+
+  const installApp = async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === 'accepted') setInstallPrompt(null);
+    } catch (error) {
+      console.warn('app installation prompt failed:', error);
+    }
+  };
 
   // 手動覆蓋的地點(人在國外時用);null = 用 GPS 自動定位。
   const [locOverride, setLocOverride] = useState(readLocationOverride);
@@ -278,6 +344,102 @@ function App() {
   };
 
   const { t: tr } = useLang();
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleInstallPrompt = (event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const handleInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (notifiedAlertsRef.current === null) {
+      notifiedAlertsRef.current = new Set(readAlertHistory());
+    }
+    const enabledFavorites = favoriteState.favorites.filter((favorite) => favorite.alertsEnabled && favorite.latlng);
+    if (!scheduleAlertsEnabled && enabledFavorites.length === 0) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+
+    const checkForArrivals = () => {
+      if (!Number.isFinite(data?.fetchedAt) || Date.now() - data.fetchedAt > ALERT_DATA_MAX_AGE_MS) return;
+      const scheduledTrucks = (data.trucks || []).filter((truck) => !truck.realtime);
+      const targets = [
+        ...enabledFavorites.map((favorite) => ({
+          id: `favorite:${favorite.id}`,
+          name: favorite.name,
+          latlng: favorite.latlng,
+        })),
+        ...(scheduleAlertsEnabled && userLocation?.lat && userLocation?.lng
+          ? [{ id: 'current-location', name: userLocation.name, latlng: userLocation }]
+          : []),
+      ];
+
+      for (const target of targets) {
+        const nearest = nearestTruckForLocation(target.latlng, scheduledTrucks);
+        if (!nearest || nearest.eta == null || nearest.eta < 0 || nearest.eta > 5) continue;
+
+        const arrival = taipeiParts(new Date(Date.now() + nearest.eta * 60000));
+        const day = `${arrival.year}-${arrival.month}-${arrival.day}`;
+        const location = `${target.latlng.lat.toFixed(3)},${target.latlng.lng.toFixed(3)}`;
+        const key = `${target.id}:${location}:${nearest.truck.id}:${day}`;
+        if (notifiedAlertsRef.current.has(key) || pendingAlertsRef.current.has(key)) continue;
+        pendingAlertsRef.current.add(key);
+
+        const title = tr('{name} 的垃圾車即將抵達', { name: target.name });
+        const options = {
+          body: tr('台北班表提醒 · {route} 約 {minutes} 分鐘後到 {name}', {
+            route: nearest.truck.route,
+            minutes: nearest.eta,
+            name: target.name,
+          }),
+          icon: '/favicon.svg',
+          tag: key,
+          renotify: false,
+        };
+
+        const sendNotification = async () => {
+          try {
+            const registration = await navigator.serviceWorker?.getRegistration();
+            if (registration?.active && typeof registration.showNotification === 'function') {
+              await registration.showNotification(title, options);
+            } else {
+              const notification = new Notification(title, options);
+              notification.onclick = () => window.focus();
+            }
+            notifiedAlertsRef.current.add(key);
+            writeAlertHistory([...notifiedAlertsRef.current]);
+          } catch (error) {
+            console.warn('arrival notification failed:', error);
+          } finally {
+            pendingAlertsRef.current.delete(key);
+          }
+        };
+        void sendNotification();
+      }
+    };
+
+    checkForArrivals();
+    const timer = window.setInterval(checkForArrivals, 30000);
+    return () => window.clearInterval(timer);
+  }, [data?.fetchedAt, data?.trucks, favoriteState.favorites, scheduleAlertsEnabled, tr, userLocation]);
+
   const t = theme(dark);
   const bg = dark ? '#07100D' : '#EAE6DC';
   const heroText = dark ? '#F2EFE8' : '#111816';
@@ -338,6 +500,15 @@ function App() {
       position: 'fixed', inset: 0, background: t.bg, overflow: 'hidden',
       display: 'flex', flexDirection: 'column',
     }}>
+      {!isOnline && (
+        <div role="status" style={{
+          flexShrink: 0, padding: '7px 12px', textAlign: 'center',
+          background: dark ? '#603820' : '#FBEEE4', color: dark ? '#FFD0AE' : '#8A3F1E',
+          fontSize: 11.5, fontWeight: 600,
+        }}>
+          {tr('目前離線 · 顯示最近快取資料（最後讀取 {time}）', { time: data.lastUpdated })}
+        </div>
+      )}
       <div style={{ flex: 1, position: 'relative', minHeight: 0, overflow: 'hidden' }}>
         <Suspense fallback={
           <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: t.textMuted, fontSize: 13 }}>
@@ -356,6 +527,15 @@ function App() {
       minHeight: '100vh', background: bg, color: heroText,
       padding: '28px 40px 40px', transition: 'background 0.25s',
     }}>
+      {!isOnline && (
+        <div role="status" style={{
+          maxWidth: 1440, margin: '0 auto 14px', padding: '8px 12px',
+          borderRadius: 10, background: dark ? '#603820' : '#FBEEE4',
+          color: dark ? '#FFD0AE' : '#8A3F1E', fontSize: 12, fontWeight: 600,
+        }}>
+          {tr('目前離線 · 顯示最近快取資料（最後讀取 {time}）', { time: data.lastUpdated })}
+        </div>
+      )}
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         maxWidth: 1440, margin: '0 auto 20px',
@@ -415,7 +595,24 @@ function App() {
   const localizedUserLocation = { ...userLocation, name: tr(userLocation.name) };
 
   return (
-    <TaipeiDataProvider value={{ ...view, userLocation: localizedUserLocation, geoState, reloadData, isRefreshing, focusedLocation, setFocusedLocation, searchQuery, setSearchQuery, setTab, ensureStops, truckFilter, setTruckFilter }}>
+    <TaipeiDataProvider value={{
+      ...view,
+      userLocation: localizedUserLocation,
+      geoState,
+      reloadData,
+      isRefreshing,
+      focusedLocation,
+      setFocusedLocation,
+      searchQuery,
+      setSearchQuery,
+      setTab,
+      ensureStops,
+      truckFilter,
+      setTruckFilter,
+      ...favoriteState,
+      scheduleAlertsEnabled,
+      setScheduleAlertsEnabled,
+    }}>
       <Fragment>
         {isDesktop ? desktopLayout : phoneLayout}
         {!isDesktop && (
@@ -435,6 +632,7 @@ function App() {
           dark={dark} setDark={setDark}
           density={density} setDensity={setDensity}
           locOverride={locOverride} chooseLocation={chooseLocation}
+          installPrompt={installPrompt} installApp={installApp}
           visible={tweaksOpen} onClose={() => setTweaksOpen(false)}/>
       </Fragment>
     </TaipeiDataProvider>

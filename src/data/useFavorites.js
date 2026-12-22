@@ -56,6 +56,7 @@ export function useFavorites() {
       name: name.trim(),
       address: address.trim(),
       types,
+      alertsEnabled: false,
       latlng: coord, // 可能為 null,之後查不到時提示使用者檢查地址
     };
     setFavorites((prev) => {
@@ -74,5 +75,15 @@ export function useFavorites() {
     });
   }, []);
 
-  return { favorites, addFavorite, removeFavorite };
+  const setFavoriteAlertsEnabled = useCallback((id, enabled) => {
+    setFavorites((prev) => {
+      const next = prev.map((favorite) => (
+        favorite.id === id ? { ...favorite, alertsEnabled: enabled } : favorite
+      ));
+      writeStorage(next);
+      return next;
+    });
+  }, []);
+
+  return { favorites, addFavorite, removeFavorite, setFavoriteAlertsEnabled };
 }

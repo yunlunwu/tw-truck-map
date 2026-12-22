@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "台北垃圾車地圖 · Taipei Rubbish Truck Tracker",
+  "short_name": "垃圾車地圖",
+  "description": "查看台北與新北垃圾車位置及收集班表。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EAE6DC",
+  "theme_color": "#0F7B5A",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

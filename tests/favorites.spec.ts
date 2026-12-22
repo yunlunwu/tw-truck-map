@@ -37,3 +37,39 @@ test('adds and then deletes a saved place', async ({ page }) => {
   await expect(page.getByText('Test Home')).toBeHidden();
   await expect(page.getByText(/No saved places yet/)).toBeVisible();
 });
+
+test('enables and disables browser alerts for a saved place', async ({ page }) => {
+  await page.context().grantPermissions(['notifications']);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByPlaceholder('Home').fill('Alert Home');
+  await page.getByPlaceholder('臺北市大安區永康街47巷8號').fill('台北市大安區信義路一段1號');
+  await page.locator('form').getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByText('Alert Home')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Enable arrival alerts for Alert Home', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Turn off arrival alerts for Alert Home', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tw-truck-map:favorites:v1') || '[]');
+    return saved.find((favorite: { name: string }) => favorite.name === 'Alert Home')?.alertsEnabled;
+  })).toBe(true);
+
+  await page.getByRole('button', { name: 'Turn off arrival alerts for Alert Home', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Enable arrival alerts for Alert Home', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('disables arrival alerts for a saved place without coordinates', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem('tw-truck-map:favorites:v1', JSON.stringify([{
+      id: 'unresolved-place',
+      name: 'Unresolved place',
+      address: '',
+      types: [],
+      alertsEnabled: false,
+      latlng: null,
+    }]));
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Saved' }).click();
+
+  await expect(page.getByRole('button', { name: 'Enable arrival alerts for Unresolved place', exact: true })).toBeDisabled();
+});

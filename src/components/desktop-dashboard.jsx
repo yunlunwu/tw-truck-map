@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTaipeiData } from '../data/DataContext.jsx';
 import { applyTruckFilter, isTruckStale, nearestTruckForLocation, trucksNearCenter } from '../data/taipei.js';
-import { useFavorites } from '../data/useFavorites.js';
 import { theme, Icon, formatEta, FilterPopover, isTruckFilterActive, Tooltip, TruckListSkeleton } from './shared.jsx';
+import { ArrivalAlertToggle } from './arrival-alert-toggle.jsx';
 import { TruckWasteTypes } from './truck-waste-types.jsx';
 import { MapGL } from './map-gl.jsx';
 import { AddFavoriteModal } from './AddFavoriteModal.jsx';
@@ -264,7 +264,7 @@ export function DesktopDashboard({ dark, density }) {
   const { t: tr } = useLang();
   const t = theme(dark);
   const d = useTaipeiData();
-  const { favorites, addFavorite, removeFavorite } = useFavorites();
+  const { favorites, addFavorite, removeFavorite, setFavoriteAlertsEnabled } = d;
   const [favModalOpen, setFavModalOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const filterActive = isTruckFilterActive(d.truckFilter);
@@ -542,6 +542,9 @@ export function DesktopDashboard({ dark, density }) {
               display: 'inline-flex', alignItems: 'center', gap: 3,
             }}>{Icon.plus('#fff')} {tr('新增')}</button>
           </div>
+          <div style={{ fontSize: 10.5, color: t.textDim, lineHeight: 1.4, marginBottom: 10 }}>
+            {tr('提醒僅在此頁面開啟時運作，依台北市班表於預定到站前 5 分鐘提醒；新北即時車沒有 ETA。')}
+          </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {favorites.length === 0 && (
               <div style={{
@@ -599,6 +602,13 @@ export function DesktopDashboard({ dark, density }) {
                       </div>
                     );
                   })()}
+                  <ArrivalAlertToggle
+                    name={f.name}
+                    enabled={Boolean(f.alertsEnabled)}
+                    onChange={(enabled) => setFavoriteAlertsEnabled(f.id, enabled)}
+                    dark={dark}
+                    disabled={!canFocus}
+                  />
                   <button onClick={(e) => {
                     e.stopPropagation();
                     if (window.confirm(tr('刪除「{name}」?', { name: f.name }))) removeFavorite(f.id);

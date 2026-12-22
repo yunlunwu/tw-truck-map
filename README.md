@@ -34,11 +34,11 @@ npm run preview  # preview the production build
 npm run lint
 ```
 
-Requires Node 18+. The first dev startup fetches 4000+ schedule records from `data.taipei` (~6s); this is cached in localStorage with stale-while-revalidate (1 hour hard TTL).
+Requires Node 18+. The first dev startup fetches 4000+ schedule records from `data.taipei` (~6s); raw data is cached in localStorage for offline use (7-day hard TTL) and refreshed in the background. Production builds include an installable PWA app shell; the service worker caches the app assets but never caches API responses.
 
 ## Testing
 
-End-to-end tests with [Playwright](https://playwright.dev/), covering the app shell/tab navigation, the desktop/mobile layout switch, the settings panel (dark mode, density, language, location), and the saved-places add/delete flow.
+End-to-end tests with [Playwright](https://playwright.dev/), covering the app shell/tab navigation, install manifest and offline state, the desktop/mobile layout switch, the settings panel (dark mode, density, language, location), saved-place alerts, and the saved-places add/delete flow.
 
 ```bash
 npx playwright install   # first run only, downloads browser binaries
@@ -57,6 +57,8 @@ Tests never hit the live New Taipei / Taipei / Nominatim APIs — [`tests/mocks.
 - **Filter (FilterPopover)** — "All / Live New Taipei / Scheduled Taipei"; per-run waste type is not present in the official data, so those filters are visibly unavailable rather than guessing.
 - **Address search** — fuzzy match over deduplicated names from the 4000+ stops (including district/village); on selection the map recenters on that address and re-sorts trucks.
 - **Saved places** — persisted in localStorage, shows the next truck nearest to each place.
+- **Arrival alerts** — optional browser notifications for Taipei scheduled trucks, checked while the app is open; saved-place alerts require a resolved location.
+- **Installable and offline-ready** — install prompt where supported, cached app shell and recent data available offline.
 - **Tooltip** — a hover tooltip portalled to `document.body`, ideal for showing full text inside `overflow:hidden` containers.
 - **This week's collection days / sorting guide** — static content, defined in [src/data/staticData.js](src/data/staticData.js).
 - **Dark mode + density toggle** — via the settings panel.

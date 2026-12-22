@@ -293,7 +293,7 @@ function reprojectTruck(tr, center, ctx) {
 // userLocation 變了不用重抓,只 re-decorate。
 // v2: 台北資料改存「與時間無關」的 trips (v1 存的是算好 ETA 的車,會凍結在抓取當下)
 const CACHE_KEY = 'tw-truck-map:raw:v2';
-const CACHE_HARD_MAX_AGE_MS = 60 * 60 * 1000; // 1h 之後寧可重抓
+const CACHE_HARD_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 function readRawCache() {
   try {
@@ -439,6 +439,7 @@ function processRaw(raw, userLocation, fetchedAt = Date.now()) {
     stopsFull: Boolean(raw.ntpcStops), // SearchScreen 可拿來顯示「載入中」
     scheduleToday,
     lastUpdated: formatDataTimestamp(fetchedAt),
+    fetchedAt,
     sourceUpdatedAt: {
       ntpc: formatDataTimestamp(sourceUpdatedAt.ntpc),
       taipei: formatDataTimestamp(sourceUpdatedAt.taipei),
@@ -467,6 +468,7 @@ export function getSkeletonTaipeiData(userLocation = DEFAULT_LOCATION) {
     stopsFull: false,
     scheduleToday: [],
     lastUpdated: '—',
+    fetchedAt: null,
     sourceUpdatedAt: { ntpc: '—', taipei: '—' },
     dataSource: DATA_SOURCE,
     wasteTypes: WASTE_TYPES,
