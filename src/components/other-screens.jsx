@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTaipeiData } from '../data/DataContext.jsx';
 import { isTruckStale, nearestTruckForLocation, taipeiParts, trucksNearCenter } from '../data/taipei.js';
-import { useFavorites } from '../data/useFavorites.js';
 import { theme, WasteChip, Icon, formatEta } from './shared.jsx';
+import { ArrivalAlertToggle } from './arrival-alert-toggle.jsx';
 import { TruckWasteTypes } from './truck-waste-types.jsx';
 import { AddFavoriteModal } from './AddFavoriteModal.jsx';
 import { useLang } from '../i18n.jsx';
@@ -93,16 +93,16 @@ export function ScheduleScreen({ dark, density }) {
                 })}
               </div>
             </div>
-            <button style={{
-              marginTop: 14, width: '100%',
-              background: 'rgba(255,255,255,0.18)', border: '0.5px solid rgba(255,255,255,0.25)',
-              color: '#fff', borderRadius: 12, padding: '10px',
-              fontSize: 13.5, fontWeight: 700, cursor: 'pointer',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-              fontFamily: 'inherit',
-            }}>
-              {Icon.bell('#fff')} {tr('提前 5 分鐘提醒我')}
-            </button>
+            <div style={{ marginTop: 14 }}>
+              <ArrivalAlertToggle
+                enabled={d.scheduleAlertsEnabled}
+                onChange={d.setScheduleAlertsEnabled}
+                name={d.userLocation.name}
+                dark={dark}
+                label={tr('提前 5 分鐘提醒我')}
+                fullWidth
+              />
+            </div>
           </>
         ) : (
           <div style={{ fontSize: 14.5, fontWeight: 600, marginTop: 14, lineHeight: 1.5 }}>
@@ -505,7 +505,7 @@ export function FavoritesScreen({ dark, density, setTab }) {
   const { t: tr } = useLang();
   const t = theme(dark);
   const d = useTaipeiData();
-  const { favorites, addFavorite, removeFavorite } = useFavorites();
+  const { favorites, addFavorite, removeFavorite, setFavoriteAlertsEnabled } = d;
   const [modalOpen, setModalOpen] = useState(false);
   const compact = density === 'compact';
   const emojis = { '家': '🏠', '公司': '🏢', '阿嬤家': '🌿', '學校': '🏫' };
@@ -532,6 +532,9 @@ export function FavoritesScreen({ dark, density, setTab }) {
         }}>
           {Icon.plus('#fff')} {tr('新增')}
         </button>
+      </div>
+      <div style={{ padding: '0 20px 14px', color: t.textMuted, fontSize: 11.5, lineHeight: 1.5 }}>
+        {tr('提醒僅在此頁面開啟時運作，依台北市班表於預定到站前 5 分鐘提醒；新北即時車沒有 ETA。')}
       </div>
 
       <div style={{ padding: '0 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -608,6 +611,13 @@ export function FavoritesScreen({ dark, density, setTab }) {
                   )}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <ArrivalAlertToggle
+                    name={f.name}
+                    enabled={Boolean(f.alertsEnabled)}
+                    onChange={(enabled) => setFavoriteAlertsEnabled(f.id, enabled)}
+                    dark={dark}
+                    disabled={!canFocus}
+                  />
                   {canFocus && (
                     <span style={{ fontSize: 11, color: t.accentText, fontWeight: 700 }}>
                       {tr('看附近車輛 →')}

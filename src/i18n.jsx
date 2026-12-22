@@ -105,6 +105,18 @@ const EN = {
   '本週收集日': 'This week',
   '資料來源:': 'Source: ',
   '最後更新 ': 'Last updated ',
+  '目前離線 · 顯示最近快取資料（最後讀取 {time}）': 'Offline · showing cached data (last fetched {time})',
+  '安裝 App': 'Install app',
+  '提醒僅在此頁面開啟時運作，依台北市班表於預定到站前 5 分鐘提醒；新北即時車沒有 ETA。': 'Alerts work only while this app is open. Taipei timetable alerts arrive 5 minutes before the scheduled stop; New Taipei GPS has no ETA.',
+  '瀏覽器不支援通知': 'Notifications are not supported by this browser.',
+  '通知權限未開啟，請允許通知後再試一次': 'Notification permission is off. Allow notifications in your browser and try again.',
+  '通知功能無法啟用': 'Could not enable notifications.',
+  '啟用到站提醒': 'Enable arrival alerts',
+  '關閉到站提醒': 'Turn off arrival alerts',
+  '啟用 {name} 的到站提醒': 'Enable arrival alerts for {name}',
+  '關閉 {name} 的到站提醒': 'Turn off arrival alerts for {name}',
+  '{name} 的垃圾車即將抵達': 'A rubbish truck is due near {name}',
+  '台北班表提醒 · {route} 約 {minutes} 分鐘後到 {name}': 'Taipei timetable: {route} is due near {name} in about {minutes} min',
   ' 分': ' min',
 
   // — Search screen —
